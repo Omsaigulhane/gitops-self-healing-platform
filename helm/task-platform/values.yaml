@@ -1,0 +1,132 @@
+namespace:
+  create: true
+
+postgres:
+  image:
+    repository: postgres
+    tag: 16-alpine
+    pullPolicy: IfNotPresent
+  replicas: 1
+  service:
+    port: 5432
+  storage:
+    size: 2Gi
+    accessModes:
+      - ReadWriteOnce
+  auth:
+    # Create this Secret separately; do not commit credentials to values files.
+    existingSecret: task-db-credentials
+    createSecret: false
+    database: ""
+    username: ""
+    password: ""
+  probes:
+    startup:
+      exec:
+        command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 30
+    readiness:
+      exec:
+        command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 3
+    liveness:
+      exec:
+        command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+api:
+  image:
+    repository: task-api
+    tag: dev
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 3001
+  service:
+    port: 3001
+  migrationCommand: "node src/db/migrate.js && exec node src/server.js"
+  probes:
+    startup:
+      httpGet:
+        path: /health
+        port: http
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 30
+    readiness:
+      httpGet:
+        path: /ready
+        port: http
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 3
+    liveness:
+      httpGet:
+        path: /health
+        port: http
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+frontend:
+  image:
+    repository: task-frontend
+    tag: dev
+    pullPolicy: IfNotPresent
+  replicas: 1
+  service:
+    port: 80
+  probes:
+    readiness:
+      httpGet:
+        path: /health
+        port: http
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 3
+    liveness:
+      httpGet:
+        path: /
+        port: http
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: task-platform.local
+  path: /
+  pathType: Prefix

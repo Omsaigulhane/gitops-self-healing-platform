@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: task-platform
+  namespace: task-platform
+  labels:
+    app.kubernetes.io/part-of: gitops-self-healing-platform
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: task-platform.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: task-frontend
+                port:
+                  number: 80

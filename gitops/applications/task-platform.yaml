@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: task-platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Omsaigulhane/gitops-self-healing-platform
+    targetRevision: master
+    path: helm/task-platform
+    helm:
+      releaseName: task-platform
+      valuesObject:
+        namespace:
+          create: false
+        postgres:
+          auth:
+            existingSecret: task-db-credentials
+            createSecret: false
+        api:
+          image:
+            repository: task-api
+            tag: dev
+            pullPolicy: IfNotPresent
+        frontend:
+          image:
+            repository: task-frontend
+            tag: dev
+            pullPolicy: IfNotPresent
+        ingress:
+          enabled: true
+          className: nginx
+          host: task-platform.local
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: task-platform
+  syncPolicy:
+    # Manual sync only during the raw-manifest-to-GitOps migration.
+    # Delete=false protects managed resources while ownership is reviewed.
+    syncOptions:
+      - CreateNamespace=false
+      - Delete=false

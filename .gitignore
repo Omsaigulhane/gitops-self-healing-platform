@@ -16,6 +16,7 @@ pnpm-debug.log*
 .env.*
 !.env.example
 !.env.sample
+.envrc
 *.secret
 *.secrets
 secrets/
@@ -28,12 +29,28 @@ credentials/
 *.pfx
 *.crt
 *.cer
+*.der
+*.p8
+*.ppk
+*.jks
+*.keystore
 id_rsa
 id_rsa.*
 id_ed25519
 id_ed25519.*
+id_dsa
+id_dsa.*
+id_ecdsa
+id_ecdsa.*
 **/kubeconfig
 .kube/
+
+# Local Kubernetes Secret manifests; keep the chart template and example only
+secret.yaml
+secrets.yaml
+*-secret.yaml
+*-secrets.yaml
+!helm/task-platform/templates/secret.yaml
 
 # Logs, coverage, caches, and generated output
 logs/
@@ -44,6 +61,13 @@ coverage/
 .tmp/
 tmp/
 temp/
+**/pgdata/
+**/postgres-data/
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
 dist/
 build/
 out/

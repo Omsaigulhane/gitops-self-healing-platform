@@ -1,0 +1,5 @@
+apiVersion: v2
+name: task-platform
+description: Helm chart for the React, Express, and PostgreSQL task platform
+type: application
+version: 0.1.0

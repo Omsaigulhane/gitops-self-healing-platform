@@ -1,0 +1,153 @@
+name: CI and GHCR
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: task-api
+      - name: Run API tests
+        run: npm test
+        working-directory: task-api
+
+  frontend-build:
+    name: Frontend production build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: task-frontend
+      - name: Build frontend
+        run: npm run build
+        working-directory: task-frontend
+
+  secret-scan:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Scan repository history for secrets
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+  docker-build-scan:
+    name: Build and scan ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: task-api
+            context: task-api
+            dockerfile: task-api/Dockerfile
+          - image: task-frontend
+            context: task-frontend
+            dockerfile: task-frontend/Dockerfile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build image for scanning
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          load: true
+          push: false
+          tags: local/${{ matrix.image }}:${{ github.sha }}
+      - name: Report HIGH and CRITICAL findings
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0 (verified release)
+        with:
+          image-ref: local/${{ matrix.image }}:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          version: v0.69.3
+      - name: Fail on CRITICAL findings
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0 (verified release)
+        with:
+          image-ref: local/${{ matrix.image }}:${{ github.sha }}
+          format: table
+          severity: CRITICAL
+          exit-code: "1"
+          version: v0.69.3
+          skip-setup-trivy: true
+
+  publish-ghcr:
+    name: Publish images to GHCR
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    needs:
+      - backend-tests
+      - frontend-build
+      - secret-scan
+      - docker-build-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Create lowercase image prefix
+        shell: bash
+        run: echo "IMAGE_PREFIX=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish task-api
+        uses: docker/build-push-action@v7
+        with:
+          context: task-api
+          file: task-api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/task-api:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/task-api:latest
+      - name: Build and publish task-frontend
+        uses: docker/build-push-action@v7
+        with:
+          context: task-frontend
+          file: task-frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/task-frontend:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}/task-frontend:latest

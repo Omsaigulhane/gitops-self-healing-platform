@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+.git
+.gitignore
+*.log
+logs
+.npm
+.cache
+.vite
+.DS_Store
+.vscode
+.idea

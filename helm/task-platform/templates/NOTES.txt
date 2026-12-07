@@ -1,0 +1,13 @@
+Task Platform chart rendered successfully.
+
+Ingress URL: http://{{ .Values.ingress.host }}:8080/
+The Ingress routes to the frontend. NGINX in the frontend proxies /api,
+/health, and /ready to the task-api Service.
+
+Inspect resources:
+  kubectl get pods,svc,pvc,ingress -n {{ .Release.Namespace }}
+Inspect this Helm release:
+  helm history {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+The chart does not include credentials by default. Create Secret
+{{ include "task-platform.secretName" . }} separately before installation.

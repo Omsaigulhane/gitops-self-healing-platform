@@ -1,0 +1,51 @@
+services:
+  task-postgres:
+    image: postgres:16-alpine
+    env_file:
+      - ../task-api/.env
+    volumes:
+      - task-postgres-compose-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  task-api:
+    build:
+      context: ../task-api
+    env_file:
+      - ../task-api/.env
+    environment:
+      DB_HOST: task-postgres
+      DB_PORT: "5432"
+      PORT: "3001"
+    ports:
+      - "127.0.0.1:3001:3001"
+    command: ["sh", "-c", "node src/db/migrate.js && exec node src/server.js"]
+    depends_on:
+      task-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  task-frontend:
+    build:
+      context: ../task-frontend
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      task-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  task-postgres-compose-data:
+    name: task-postgres-compose-data

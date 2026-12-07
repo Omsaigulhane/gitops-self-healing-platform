@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: task-api-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "task-platform.labels" . | nindent 4 }}
+data:
+  PORT: {{ .Values.api.port | quote }}
+  DB_HOST: task-postgres
+  DB_PORT: {{ .Values.postgres.service.port | quote }}
