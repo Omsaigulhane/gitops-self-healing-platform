@@ -56,12 +56,45 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Scan repository history for secrets
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+      - name: Install pinned Gitleaks release
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="8.30.1"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          download_url="https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}"
+          expected_sha256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+          curl --fail --silent --show-error --location "$download_url" \
+            --output "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' "$expected_sha256" "$RUNNER_TEMP/$archive" \
+            | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Verify scan inputs and scan all repository history
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$(git rev-parse --is-shallow-repository)" != "false" ]]; then
+            echo "::error::Gitleaks requires a complete, non-shallow Git history."
+            exit 1
+          fi
+
+          commit_count="$(git rev-list --all --count)"
+          if [[ "$commit_count" -lt 1 ]]; then
+            echo "::error::Gitleaks did not run: no commits were fetched."
+            exit 1
+          fi
+
+          available_files="$(git ls-files --cached)"
+          if [[ -z "$available_files" ]]; then
+            echo "::error::Gitleaks did not run: no repository files are available."
+            exit 1
+          fi
+
+          gitleaks git --redact=100 --exit-code 1 --log-opts="--all"
 
   docker-build-scan:
     name: Build and scan ${{ matrix.image }}
